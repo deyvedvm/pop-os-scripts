@@ -4,43 +4,70 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-This repository contains bash scripts to automate setting up a Pop!_OS (Ubuntu-based) development machine. It is maintained as a personal reference and run manually when setting up a new system.
+Bash script that sets up a fresh Pop!_OS 24.04 (COSMIC) development laptop with everything the owner
+uses, in one run. It is maintained as a personal tool and run manually on a new install.
 
-## Script
+`setup.sh` is the only script that matters. `pop-os-script.sh` and `pop-os-downloads.sh` are the old
+Pop!_OS 20.04/22.04 notes it replaced; they are kept for reference only.
 
-### `setup.sh`
-Single unified script replacing the original `pop-os-script.sh` + `pop-os-downloads.sh`. Sections (in order):
+## `setup.sh`
 
-1. Core CLI utilities — always installed
-2. Media & codecs — skipped in VM mode
-3. Desktop apps — skipped in VM mode
-4. Java LTS (11, 17, 21) + SDKMAN (Maven, Gradle, Kotlin) + Elixir
-5. Docker CE (official repo) + Portainer CE
-6. Kubernetes: kubectl, kompose, Minikube
-7. VSCode, NVM, Go, Serverless Framework
-8. JetBrains Toolbox — skipped in VM mode
-9. KVM/virt-manager — skipped in VM mode
-10. Games (Steam, Lutris) — skipped in VM mode
-11. System config, cleanup, and verification
+Sections run in this order (see `bash setup.sh --list`):
 
-## Running the Script
+| Section    | What it installs |
+|------------|------------------|
+| `base`     | System upgrade, core CLI tools, ffmpeg, Python pip/venv/pipx |
+| `shell`    | zsh + Oh My Zsh (theme `af-magic`), default shell, managed PATH block, git defaults |
+| `nvidia`   | NVIDIA driver check (`system76-driver-nvidia`), nvtop, Vulkan tools — GUI |
+| `desktop`  | Firefox, Chrome, Thunderbird, LibreOffice, KeePassXC, Bitwarden, Discord, Telegram/draw.io (Flatpak), utilities — GUI |
+| `media`    | Codecs, VLC, OBS (PPA), GIMP, Audacity, HandBrake and others — GUI |
+| `cloud`    | Dropbox, MEGA, Proton VPN — GUI |
+| `java`     | OpenJDK 11/17/21/25 (default 21) + SDKMAN (Maven, Gradle, Kotlin) |
+| `node`     | nvm, Node.js LTS + 22, global npm CLIs |
+| `go`       | Latest Go in `/usr/local/go` + gopls |
+| `rust`     | rustup + Tauri build dependencies |
+| `docker`   | Docker CE + Compose plugin (+ NVIDIA Container Toolkit when an NVIDIA GPU is present) |
+| `devtools` | Terraform, AWS CLI v2, flyctl, rclone, yt-dlp + Deno, Claude Code |
+| `devapps`  | VS Code, Cursor, JetBrains Toolbox, Insomnia, MongoDB Compass, kvm group — GUI |
+| `games`    | Steam, Piper/ratbagd |
+| `extras`   | Only what `--with` asks for: `k8s`, `latex`, `virt`, `brave`, `spotify`, `elixir`, `resolve` |
+| `config`   | 24-hour clock (COSMIC or GNOME), SSH key check |
+
+## Running
 
 ```bash
-bash setup.sh              # auto-detects VM, installs everything appropriate
-bash setup.sh --vm         # force VM/headless mode (skips GUI, games, KVM)
-bash setup.sh --skip-gui   # skip only GUI/desktop apps
-bash setup.sh --all        # install everything, overriding VM detection
+bash setup.sh                       # everything (GUI sections are skipped in a VM)
+bash setup.sh --list                # sections and extras
+bash setup.sh --only docker,node    # re-run some sections
+bash setup.sh --skip games          # everything except games
+bash setup.sh --with latex,k8s      # also install optional extras
+bash setup.sh --vm                  # no GUI apps, games or GPU tools
+GIT_NAME="..." GIT_EMAIL="..." bash setup.sh   # also set the git identity
 ```
 
-No build step, no test suite, no package manager. Run directly on a fresh Pop!_OS install.
+Run as the normal user (it refuses root and calls `sudo` itself). Output is also logged to
+`~/pop-setup-<timestamp>.log`. The script is safe to re-run.
 
-## VM Testing
-
-The script auto-detects virtual machines via `systemd-detect-virt` and skips packages that require GPU, display server, or bare-metal hardware. A verification section at the end checks all installed CLI tools.
+There is no build step or test suite. Before committing, at least run `bash -n setup.sh` and
+`bash setup.sh --list`. The helpers can be tested with `source setup.sh`, because `main` only runs when
+the file is executed.
 
 ## Conventions
 
-- Each script section has a numbered comment header.
-- New tool additions go under the relevant section using the `apt_install` wrapper (which continues on failure rather than aborting).
-- Tools requiring manual download (DaVinci Resolve, Insomnia, MegaSync, etc.) are listed in the final summary only — they cannot be automated due to license agreements.
-- Commits are named after the tool being added (e.g., `Install MongoDB Compass`).
+- Code, comments and messages in English.
+- Each section is a `section_<name>` function, registered in `SECTIONS` and `SECTION_INFO`. GUI-only
+  sections also go in `GUI_SECTIONS`. Optional extras are `extra_<name>` functions registered in
+  `EXTRAS` and `EXTRA_INFO`.
+- Errors never abort the run: helpers call `fail`, which records the problem for the final summary.
+  Use `apt_install` (retries one package at a time when a batch fails), `install_deb_url`,
+  `fetch_or_fail`, `add_keyring` and `write_sources` (deb822 `.sources` files).
+- Download remote installers to `$TMP_DIR` and run them from there; never `curl | sh`.
+- Installers that edit shell rc files are run with that turned off (`PROFILE=/dev/null`,
+  `rcupdate=false`, `--no-modify-path`). PATH, nvm and SDKMAN are configured only in the managed
+  block that `write_rc_block` writes to `~/.bashrc` and `~/.zshrc`.
+- For apps whose package writes its own apt source (VS Code, Cursor), write the same file name and
+  keyring the package uses, so apt never sees the same repo twice with different keys.
+- Never hardcode personal data (name, e-mail, tokens): the repository is on GitHub.
+- Apps that cannot be automated (DaVinci Resolve, IRPF/Receitanet, yEd, Antigravity CLI) are only
+  listed in the final summary.
+- Commits are named after what changed (e.g. `Install MongoDB Compass`).
