@@ -11,6 +11,6 @@ bash setup.sh --list     # see what it installs
 bash setup.sh            # install everything
 ```
 
-Useful options: `--only a,b`, `--skip a,b`, `--with latex,k8s,...`, `--vm`. See `bash setup.sh --help`.
+Useful options: `--only a,b`, `--skip a,b`, `--with latex,java11,...`, `--vm`. See `bash setup.sh --help`.
 
 `pop-os-script.sh` and `pop-os-downloads.sh` are the old Pop!_OS 20.04/22.04 notes, kept for reference.

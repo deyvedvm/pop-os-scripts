@@ -20,17 +20,18 @@ Sections run in this order (see `bash setup.sh --list`):
 | `shell`    | zsh + Oh My Zsh (theme `af-magic`), default shell, managed PATH block, git defaults |
 | `nvidia`   | NVIDIA driver check (`system76-driver-nvidia`), nvtop, Vulkan tools — GUI |
 | `desktop`  | Firefox, Chrome, Thunderbird, LibreOffice, KeePassXC, Bitwarden, Discord, Telegram/draw.io (Flatpak), utilities — GUI |
-| `media`    | Codecs, VLC, OBS (PPA), GIMP, Audacity, HandBrake and others — GUI |
+| `media`    | Codecs, VLC, OBS (PPA), Spotify (official repo), GIMP, Audacity, HandBrake and others — GUI |
 | `cloud`    | Dropbox, MEGA, Proton VPN — GUI |
-| `java`     | OpenJDK 11/17/21/25 (default 21) + SDKMAN (Maven, Gradle, Kotlin) |
+| `java`     | OpenJDK 17/21/25 (default 21, see below) + SDKMAN (Maven, Gradle, Kotlin) |
 | `node`     | nvm, Node.js LTS + 22, global npm CLIs |
 | `go`       | Latest Go in `/usr/local/go` + gopls |
 | `rust`     | rustup + Tauri build dependencies |
 | `docker`   | Docker CE + Compose plugin (+ NVIDIA Container Toolkit when an NVIDIA GPU is present) |
+| `k8s`      | kubectl, Minikube, kompose |
 | `devtools` | Terraform, AWS CLI v2, flyctl, rclone, yt-dlp + Deno, Claude Code |
 | `devapps`  | VS Code, Cursor, JetBrains Toolbox, Insomnia, MongoDB Compass, kvm group — GUI |
 | `games`    | Steam, Piper/ratbagd |
-| `extras`   | Only what `--with` asks for: `k8s`, `latex`, `virt`, `brave`, `spotify`, `elixir`, `resolve` |
+| `extras`   | Only what `--with` asks for: `java11`, `latex`, `virt`, `brave`, `elixir`, `resolve` |
 | `config`   | 24-hour clock (COSMIC or GNOME), SSH key check |
 
 ## Running
@@ -40,7 +41,7 @@ bash setup.sh                       # everything (GUI sections are skipped in a 
 bash setup.sh --list                # sections and extras
 bash setup.sh --only docker,node    # re-run some sections
 bash setup.sh --skip games          # everything except games
-bash setup.sh --with latex,k8s      # also install optional extras
+bash setup.sh --with latex,java11   # also install optional extras
 bash setup.sh --vm                  # no GUI apps, games or GPU tools
 GIT_NAME="..." GIT_EMAIL="..." bash setup.sh   # also set the git identity
 ```
@@ -67,6 +68,10 @@ the file is executed.
   block that `write_rc_block` writes to `~/.bashrc` and `~/.zshrc`.
 - For apps whose package writes its own apt source (VS Code, Cursor), write the same file name and
   keyring the package uses, so apt never sees the same repo twice with different keys.
+- The default JDK is 21, not the newest LTS (25): Gradle wrappers older than 9.1 cannot run on JDK 25.
+  Revisit when the projects move to Gradle 9.1+.
+- Spotify's apt signing key is pinned in `section_media` and rotates about once a year (current one
+  expires on 2027-02-14).
 - Never hardcode personal data (name, e-mail, tokens): the repository is on GitHub.
 - Apps that cannot be automated (DaVinci Resolve, IRPF/Receitanet, yEd, Antigravity CLI) are only
   listed in the final summary.

@@ -12,7 +12,7 @@
 #   --list              List the sections and optional extras, then exit
 #   --only a,b          Run only these sections (e.g. --only docker,node)
 #   --skip a,b          Skip these sections
-#   --with a,b          Also install these optional extras (e.g. --with latex,k8s);
+#   --with a,b          Also install these optional extras (e.g. --with latex,java11);
 #                       works together with --only
 #   --vm, --headless    Skip GUI apps, games and GPU tools (auto-detected in VMs)
 #   --skip-gui          Skip GUI/desktop apps
@@ -46,19 +46,20 @@ NEEDS_REBOOT=false
 fail() { log_err "$*"; FAILURES+=("$*"); return 1; }
 
 # ── Sections and extras ───────────────────────────────────────────────────────
-SECTIONS=(base shell nvidia desktop media cloud java node go rust docker devtools devapps games extras config)
+SECTIONS=(base shell nvidia desktop media cloud java node go rust docker k8s devtools devapps games extras config)
 declare -A SECTION_INFO=(
     [base]="System upgrade and core CLI tools"
     [shell]="Zsh + Oh My Zsh, PATH setup, git defaults"
     [nvidia]="NVIDIA driver check, nvtop, Vulkan tools (GUI)"
     [desktop]="Browsers, mail, office, passwords, chat, system utilities (GUI)"
-    [media]="Codecs, VLC, OBS, GIMP, Audacity, HandBrake and friends (GUI)"
+    [media]="Codecs, VLC, OBS, Spotify, GIMP, Audacity, HandBrake and friends (GUI)"
     [cloud]="Dropbox, MEGA, Proton VPN (GUI)"
-    [java]="OpenJDK 11/17/21/25 + SDKMAN (Maven, Gradle, Kotlin)"
+    [java]="OpenJDK 17/21/25 (default 21) + SDKMAN (Maven, Gradle, Kotlin)"
     [node]="nvm, Node.js LTS + 22, global npm CLIs (Codex, Gemini, Grok, Railway)"
     [go]="Go (latest) + gopls"
     [rust]="rustup + Tauri build dependencies"
     [docker]="Docker CE + Compose (+ NVIDIA Container Toolkit on NVIDIA machines)"
+    [k8s]="kubectl, Minikube, kompose"
     [devtools]="Terraform, AWS CLI, flyctl, rclone, yt-dlp + Deno, Claude Code"
     [devapps]="VS Code, Cursor, JetBrains Toolbox, Insomnia, MongoDB Compass (GUI)"
     [games]="Steam, Piper/ratbagd (gaming mouse)"
@@ -67,13 +68,12 @@ declare -A SECTION_INFO=(
 )
 GUI_SECTIONS=(nvidia desktop media cloud devapps)
 
-EXTRAS=(k8s latex virt brave spotify elixir resolve)
+EXTRAS=(java11 latex virt brave elixir resolve)
 declare -A EXTRA_INFO=(
-    [k8s]="kubectl, Minikube, kompose"
+    [java11]="OpenJDK 11, for old projects that do not build on JDK 17+"
     [latex]="TeX Live + TeXstudio + Texmaker (~1 GB)"
     [virt]="KVM/QEMU + virt-manager"
     [brave]="Brave browser"
-    [spotify]="Spotify (Flatpak)"
     [elixir]="Elixir (+ Erlang)"
     [resolve]="Libraries DaVinci Resolve needs (Resolve itself is a manual download)"
 )
@@ -281,6 +281,17 @@ section_media() {
     log "Installing OBS Studio (official PPA)..."
     sudo add-apt-repository -y ppa:obsproject/obs-studio && apt_update
     apt_install obs-studio
+
+    # Spotify's own apt repo is newer than the Flatpak. Setup follows Spotify's
+    # instructions (key in trusted.gpg.d, plain spotify.list). Spotify rotates the
+    # key about once a year (this one expires on 2027-02-14): when 'apt update'
+    # complains, take the new key id from https://www.spotify.com/download/linux/
+    log "Installing Spotify (official apt repo)..."
+    local spotify_key=5384CE82BA52C83A
+    add_keyring "https://download.spotify.com/debian/pubkey_${spotify_key}.asc" /etc/apt/trusted.gpg.d/spotify.gpg \
+        && echo "deb https://repository.spotify.com stable non-free" \
+            | sudo tee /etc/apt/sources.list.d/spotify.list >/dev/null \
+        && apt_update && apt_install spotify-client
 }
 
 section_cloud() {
@@ -315,9 +326,11 @@ section_cloud() {
 }
 
 section_java() {
-    log "Installing OpenJDK 11, 17, 21 and 25..."
-    apt_install openjdk-11-jdk openjdk-17-jdk openjdk-21-jdk openjdk-25-jdk
+    log "Installing OpenJDK 17, 21 and 25..."
+    apt_install openjdk-17-jdk openjdk-21-jdk openjdk-25-jdk
 
+    # Default stays on 21: Gradle wrappers older than 9.1 cannot run on JDK 25,
+    # and JDK 21 still builds code targeting Java 8/11 (--release).
     local jdk21
     jdk21=$(update-java-alternatives --list 2>/dev/null | awk '$1 ~ /java-1\.21/ {print $1; exit}')
     if [[ -n $jdk21 ]]; then
@@ -558,7 +571,8 @@ section_extras() {
     done
 }
 
-extra_k8s() {
+section_k8s() {
+    log "Installing/updating kubectl, Minikube and kompose..."
     local v; v=$(curl -fsSL https://dl.k8s.io/release/stable.txt)
     if [[ -n $v ]] && fetch_or_fail "https://dl.k8s.io/release/$v/bin/linux/amd64/kubectl" "$TMP_DIR/kubectl" kubectl; then
         sudo install -m 0755 "$TMP_DIR/kubectl" /usr/local/bin/kubectl
@@ -588,7 +602,7 @@ extra_brave() {
         && apt_update && apt_install brave-browser
 }
 
-extra_spotify() { flatpak_install com.spotify.Client; }
+extra_java11() { apt_install openjdk-11-jdk; }
 
 extra_elixir() { apt_install elixir; }
 
@@ -645,6 +659,7 @@ verify() {
     check_tool desktop  "Bitwarden"           dpkg -s bitwarden
     check_tool desktop  "Telegram (Flatpak)"  flatpak info --user org.telegram.desktop
     check_tool media    "OBS Studio"          dpkg -s obs-studio
+    check_tool media    "Spotify"             dpkg -s spotify-client
     check_tool cloud    "Dropbox"             dpkg -s dropbox
     check_tool cloud    "MEGA"                dpkg -s megasync
     check_tool cloud    "Proton VPN"          dpkg -s proton-vpn-gnome-desktop
@@ -659,6 +674,9 @@ verify() {
     check_tool rust     "Rust"                cargo --version
     check_tool docker   "Docker"              docker --version
     check_tool docker   "Docker Compose"      docker compose version
+    check_tool k8s      "kubectl"             kubectl version --client
+    check_tool k8s      "Minikube"            minikube version
+    check_tool k8s      "kompose"             kompose version
     check_tool devtools "Terraform"           terraform version
     check_tool devtools "AWS CLI"             aws --version
     check_tool devtools "flyctl"              flyctl version
